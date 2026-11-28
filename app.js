@@ -1,6 +1,7 @@
 /* 입원예정환자 주간보고 - 화면 동작 + 구글시트 동기화 */
 const REPORT_WEEKS = 2;                 // 보고서에 넣는 지난 주 수
-const LS = { cache: "admitForecast.v1", key: "admitForecast.key", url: "admitForecast.apiUrl" };
+const LS = { cache: "admitForecast.v1", key: "admitForecast.key", url: "admitForecast.apiUrl",
+             pend: "admitForecast.pending", ver: "admitForecast.version" };
 const DOW = ["일","월","화","수","목","금","토"];
 
 const ls = {
@@ -49,6 +50,7 @@ const hhmm = () => { const d=new Date(); return String(d.getHours()).padStart(2,
 function save(){
   ls.set(LS.cache, JSON.stringify(state));          // 이 PC 임시 보관(오프라인 대비)
   if(!cloud()){ setStatus("ok","이 PC에만 저장됨"); return; }
+  ls.set(LS.pend, "1");                              // 새로고침해도 다음에 이어서 저장
   sync.dirty = true; setStatus("busy","저장 대기…");
   clearTimeout(sync.timer); sync.timer = setTimeout(push, 1000);
 }
@@ -74,7 +76,11 @@ async function push(force){
   let forceNext = false;
   try{
     const r = await api("POST", {state, baseVersion:sync.version, force:!!force});
-    if(r.ok){ sync.version = r.version; setStatus("ok","저장됨 "+hhmm()); }
+    if(r.ok){
+      sync.version = r.version; ls.set(LS.ver, r.version);
+      if(!sync.dirty) ls.del(LS.pend);
+      setStatus("ok","구글시트에 저장됨 "+hhmm());
+    }
     else if(r.error==="conflict"){
       const useServer = confirm("다른 팀원이 먼저 수정한 내용이 있습니다.\n\n[확인] 팀원이 저장한 최신 데이터를 불러오기 (내 화면의 최근 변경은 버림)\n[취소] 내 화면 내용으로 덮어쓰기");
       if(useServer){ sync.dirty = false; applyServer(r); toast("최신 데이터를 불러왔습니다"); }
@@ -97,6 +103,8 @@ function applyServer(r){
   state = valid(r.state) ? r.state : emptyState();
   undoSnap = null;
   ls.set(LS.cache, JSON.stringify(state));
+  if(sync.version) ls.set(LS.ver, sync.version); else ls.del(LS.ver);
+  ls.del(LS.pend);
   renderInput(); renderReport();
   setStatus("ok", r.state ? "최신 상태 "+hhmm() : "구글시트가 비어 있음");
 }
@@ -337,5 +345,21 @@ let tt; function toast(m){ const t=document.getElementById("toast"); t.textConte
   renderInput(); renderReport();
   if(!cloud()){ setStatus("ok","이 PC에만 저장됨"); return; }
   if(!ls.get(LS.key)){ setStatus("err","연결 설정 필요"); openSetup(); return; }
-  pull();
+  if(ls.get(LS.pend) && valid(cached)){
+    // 지난번에 저장이 끝나기 전에 창을 닫았거나 새로고침한 경우 → 이어서 저장
+    sync.version = ls.get(LS.ver) || null; sync.dirty = true;
+    toast("저장이 덜 된 내용을 구글시트에 이어서 저장합니다");
+    push();
+  }else pull();
 })();
+
+/* ===================== 저장 버튼 ===================== */
+document.getElementById("btnSave").addEventListener("click", async()=>{
+  if(!cloud()){ ls.set(LS.cache, JSON.stringify(state)); setStatus("ok","이 PC에만 저장됨"); toast("이 PC에 저장했습니다"); return; }
+  clearTimeout(sync.timer);
+  if(!sync.dirty && !sync.inflight && syncEl.classList.contains("ok")){ toast("이미 구글시트에 저장되어 있습니다 ✓"); return; }
+  sync.dirty = true;
+  await push();
+  for(let i=0;i<40 && (sync.inflight||sync.dirty) && !syncEl.classList.contains("err");i++) await new Promise(r=>setTimeout(r,250));
+  toast(syncEl.classList.contains("ok") ? "저장 완료 ✓ 새로고침하거나 창을 닫아도 됩니다" : "저장하지 못했습니다. 오른쪽 위 상태를 확인하세요");
+});
