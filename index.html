@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>입원예정환자 주간보고</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+<link rel="stylesheet" href="font.css">
+<style>
+  :root{
+    --bg:#f4f6f9; --panel:#ffffff; --ink:#1d2330; --muted:#6b7385; --line:#d9dee7;
+    --brand:#404040; --input:#fffbe6;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--ink);
+    font-family:"KoPub돋움체 Bold","KoPubDotum Bold","맑은 고딕","Malgun Gothic",sans-serif;font-size:14px}
+  header{background:var(--brand);color:#fff;padding:14px 20px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+  header h1{font-size:18px;margin:0}
+  header .sub{opacity:.85;font-size:13px}
+  main{max-width:1400px;margin:0 auto;padding:16px;display:grid;grid-template-columns:420px 1fr;gap:16px;align-items:start}
+  @media (max-width:1000px){main{grid-template-columns:1fr}}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+  .panel + .panel{margin-top:16px}
+  .panel h2{font-size:15px;margin:0 0 10px;display:flex;align-items:center;gap:8px}
+  .step{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:50%;background:var(--brand);color:#fff;font-size:12px}
+  .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px}
+  label.small{font-size:12px;color:var(--muted)}
+  input[type=date],input[type=number],input[type=text]{font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:6px;background:#fff}
+  table.in{border-collapse:collapse;width:100%}
+  table.in th,table.in td{border:1px solid var(--line);padding:4px;text-align:center}
+  table.in th{background:#f0f2f6;font-size:12px;white-space:nowrap;line-height:1.35}
+  table.in td.calc{white-space:nowrap}
+  .notes-in{display:grid;grid-template-columns:auto 1fr;gap:6px 8px;align-items:center;margin-top:10px}
+  table.in input{width:100%;text-align:right;border:none;background:var(--input);padding:6px;font:inherit}
+  table.in input:focus{outline:2px solid #1f4e8c}
+  table.in td.calc{background:#f7f8fa;text-align:right;padding-right:8px}
+  table.in td.tot{font-weight:bold}
+  .hint{font-size:12px;color:var(--muted);line-height:1.6;margin:8px 0 0}
+  button{font:inherit;padding:7px 12px;border-radius:6px;border:1px solid var(--line);background:#fff;cursor:pointer}
+  button:hover{background:#f0f2f6}
+  button.primary{background:var(--brand);border-color:var(--brand);color:#fff}
+  button.primary:hover{filter:brightness(1.25)}
+  button.warn{border-color:#d9822b;color:#a35a10}
+  .toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#222;color:#fff;padding:10px 16px;border-radius:8px;opacity:0;transition:.3s;pointer-events:none;z-index:9}
+  .toast.show{opacity:.95}
+  .scroll{overflow-x:auto}
+  .capwrap{background:#e9ecf1;border-radius:8px;padding:16px;display:inline-block}
+
+  /* ===== 보고서: 엑셀 8.10 시트 G6:L18과 동일 ===== */
+  #report{background:#fff;display:inline-block;padding:10px;color:#000}
+  table.xl{border-collapse:separate;border-spacing:0;table-layout:fixed;width:min-content;
+    font-family:"RptKoPub","KoPub돋움체 Bold","맑은 고딕",sans-serif;font-size:11pt;font-weight:normal;color:#000}
+  table.xl td,table.xl th{height:22px;padding:0 5px;white-space:nowrap;font-family:inherit;font-size:11pt;font-weight:normal;overflow:hidden;line-height:1}
+  /* 7~8행: 현재재원환자 / 제목 박스 */
+  table.xl .peach td{background:#FDE9D9;height:29px;vertical-align:middle;text-align:left}
+  table.xl .box1 td{height:23px;border-top:2px solid #000;border-left:2px solid #000;border-right:2px solid #000;vertical-align:bottom;text-align:left}
+  table.xl .box2 td{border-left:2px solid #000;border-right:2px solid #000;border-bottom:1px solid #000;text-align:right;vertical-align:bottom;font-size:9pt;padding-bottom:2px}
+  /* 9~10행: 머리글 */
+  table.xl th{background:#404040;color:#fff;text-align:center;vertical-align:middle;border-right:1px dotted #c8c8c8;border-bottom:1px dotted #c8c8c8}
+  /* 11~17행: 본문 */
+  table.xl tbody.bd td{border-right:1px dotted #000;border-bottom:1px dotted #000;text-align:right;vertical-align:bottom;padding-right:7px;padding-bottom:2px}
+  table.xl tbody.bd td.d{text-align:center;padding-right:5px}
+  table.xl .L{border-left:2px solid #000 !important}
+  table.xl .R{border-right:2px solid #000 !important}
+  table.xl tbody.bd tr:last-child td{border-bottom:3px solid #000;height:24px}
+  /* 엑셀 원본과 픽셀 단위로 맞춘 높이: 머리글 23px×2, 첫 줄 21px, 마지막 줄 22px+굵은선 */
+  table.xl th{height:23px}
+  table.xl tbody.bd tr:first-child td{height:21px}
+  table.xl .note td{text-align:left;vertical-align:bottom;height:23px}
+
+  /* 과거 데이터 */
+  table.hist{border-collapse:collapse;font-size:13px}
+  table.hist th,table.hist td{border:1px solid var(--line);padding:4px 8px;text-align:right;white-space:nowrap}
+  table.hist th{background:#f0f2f6;text-align:center}
+  table.hist td.w{text-align:left}
+  table.hist tr.rep td{background:#FDE9D9}
+  table.hist input{width:52px;text-align:right;font:inherit;border:1px solid transparent;background:transparent;padding:2px}
+  table.hist.edit input{border-color:var(--line);background:var(--input)}
+  .badge{font-size:11px;background:#404040;color:#fff;border-radius:10px;padding:1px 6px;margin-left:4px}
+
+  /* 동기화 상태 */
+  header .grow{flex:1}
+  .sync{font-size:12px;padding:3px 10px;border-radius:12px;background:rgba(255,255,255,.15)}
+  .sync.ok::before{content:"● ";color:#7ee08a}
+  .sync.busy::before{content:"● ";color:#ffd54f}
+  .sync.err::before{content:"● ";color:#ff8a80}
+  header button{padding:5px 10px;font-size:12px;background:transparent;color:#fff;border-color:rgba(255,255,255,.4)}
+  header button:hover{background:rgba(255,255,255,.12)}
+  dialog{border:none;border-radius:12px;padding:20px;max-width:440px;width:calc(100% - 32px)}
+  dialog::backdrop{background:rgba(0,0,0,.4)}
+  dialog h3{margin:0 0 12px;font-size:16px}
+  dialog .f{display:grid;gap:6px;margin-bottom:12px}
+  dialog input{width:100%}
+</style>
+</head>
+<body>
+<header>
+  <h1>입원예정환자 주간보고</h1>
+  <span class="sub">매주 월요일 7:30 · ① 입력 → ② 이미지 복사 → ③ 마감</span>
+  <span class="grow"></span>
+  <span class="sync" id="sync">연결 중…</span>
+  <button id="btnPull" title="다른 팀원이 바꾼 내용을 불러옵니다">최신 불러오기</button>
+  <button id="btnSetup">연결 설정</button>
+</header>
+
+<main>
+  <!-- 왼쪽: 입력 -->
+  <section>
+    <div class="panel">
+      <h2><span class="step">1</span>이번 주 입력</h2>
+      <div class="row">
+        <label class="small">이번 주 월요일</label>
+        <input type="date" id="monday">
+        <span id="weekLabel" style="font-weight:bold"></span>
+      </div>
+      <div class="row">
+        <label class="small">현재재원환자</label>
+        <input type="number" id="census" style="width:90px"> 명
+      </div>
+      <table class="in">
+        <thead>
+          <tr><th rowspan="2">날짜</th><th colspan="2">APA320F1<br>입원예정자</th><th>ARB230F1<br>입/퇴원</th><th colspan="3">자동계산</th></tr>
+          <tr><th>예정</th><th>데이</th><th>입원</th><th>일반</th><th>데이</th><th>합계</th></tr>
+        </thead>
+        <tbody id="inBody"></tbody>
+      </table>
+      <p class="hint">
+        · 일반 = 예정 − 데이 &nbsp;/&nbsp; 데이 = 데이 + 입원 &nbsp;/&nbsp; 합계 = 일반 + 데이 (엑셀과 같은 계산)<br>
+        · 엑셀에서 예정·데이·입원 3열×7행을 복사해 <b>월요일 '예정' 칸</b>에 붙여넣으면 한 번에 들어갑니다.<br>
+        · 입력하는 대로 팀 구글시트에 자동 저장됩니다(오른쪽 위 저장 상태 확인).
+      </p>
+      <div class="notes-in">
+        <label class="small">추가 비고 1</label>
+        <input type="text" id="extraNote" placeholder="예) 11/9(0)은 금연캠프 명을 일반병동에 포함한 인원임.">
+        <label class="small">추가 비고 2</label>
+        <input type="text" id="extraNote2" placeholder="필요할 때만 입력 (비워두면 보고서에 안 나옴)">
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2><span class="step">3</span>주간 마감</h2>
+      <p class="hint" style="margin-top:0">보고가 끝나면 누르세요. 이번 주 합계가 보고서의 지난 주 칸으로 들어가고, 가장 오래된 주는 아래 '과거 데이터'로 내려갑니다. 입력칸은 다음 주 월요일로 비워집니다.</p>
+      <div class="row" style="margin-top:8px">
+        <button class="primary" id="btnRoll">이번 주 마감 → 다음 주 시작</button>
+        <button id="btnUndo">마감 취소</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>백업 · 관리</h2>
+      <div class="row">
+        <button id="btnExport">백업 저장(JSON)</button>
+        <button id="btnImport">백업 불러오기</button>
+        <button id="btnCsv">엑셀용 CSV</button>
+        <input type="file" id="fileIn" accept=".json" hidden>
+      </div>
+      <p class="hint">데이터는 팀 구글시트에 저장되고, 저장할 때마다 구글시트의 '_변경이력' 시트에 이전 내용이 남습니다. 처음 연결했을 때는 '백업 불러오기'로 초기 데이터 파일을 올려 주세요.</p>
+    </div>
+  </section>
+
+  <!-- 오른쪽: 보고서 + 과거 데이터 -->
+  <section>
+    <div class="panel">
+      <h2><span class="step">2</span>보고서 (보직자 전달용)</h2>
+      <div class="row">
+        <button class="primary" id="btnCopy">이미지로 복사 (카톡·메일에 붙여넣기)</button>
+        <button id="btnPng">PNG 저장</button>
+      </div>
+      <div class="scroll"><div class="capwrap"><div id="report"></div></div></div>
+    </div>
+
+    <div class="panel">
+      <h2>과거 데이터 <span style="font-weight:normal;font-size:12px;color:var(--muted)">(보고서에는 안 나감 · 색칠된 2주가 보고서에 들어가는 주)</span></h2>
+      <div class="row">
+        <label class="small"><input type="checkbox" id="optEdit"> 수정 허용</label>
+      </div>
+      <div class="scroll"><table class="hist" id="hist"></table></div>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+<dialog id="dlgSetup">
+  <h3>구글시트 연결 설정</h3>
+  <div class="f">
+    <label class="small">팀 비밀번호</label>
+    <input type="password" id="setKey" autocomplete="off">
+  </div>
+  <details style="margin-bottom:12px">
+    <summary class="small" style="cursor:pointer">고급: 연결 주소 직접 입력</summary>
+    <div class="f" style="margin-top:8px">
+      <label class="small">Apps Script 웹 앱 주소 (비워두면 config.js 주소 사용)</label>
+      <input type="text" id="setUrl" placeholder="https://script.google.com/macros/s/…/exec">
+    </div>
+  </details>
+  <p class="hint" style="margin:0 0 12px">비밀번호는 이 브라우저에만 저장됩니다. 팀 비밀번호는 담당자에게 문의하세요.</p>
+  <div class="row" style="justify-content:flex-end;margin:0">
+    <button id="setCancel">취소</button>
+    <button class="primary" id="setOk">연결</button>
+  </div>
+</dialog>
+<script src="config.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
