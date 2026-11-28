@@ -12,7 +12,7 @@ const ls = {
 function apiUrl(){ return (ls.get(LS.url) || (window.APP_CONFIG||{}).API_URL || "").trim(); }
 const cloud = () => !!apiUrl();
 
-let state, undoSnap = null;
+let state;
 
 /* ===== 날짜 / 주차 ===== */
 function parse(d){ const [y,m,dd]=d.split("-").map(Number); return new Date(y,m-1,dd); }
@@ -101,7 +101,7 @@ async function push(force){
 function applyServer(r){
   sync.version = r.version || null;
   state = valid(r.state) ? r.state : emptyState();
-  undoSnap = null;
+
   ls.set(LS.cache, JSON.stringify(state));
   if(sync.version) ls.set(LS.ver, sync.version); else ls.del(LS.ver);
   ls.del(LS.pend);
@@ -240,7 +240,7 @@ function renderReport(){
   <table class="xl">
     <colgroup><col style="width:87px"><col style="width:73px"><col style="width:72px"><col style="width:89px">${wCols}</colgroup>
     <tbody class="hd">
-      <tr class="peach"><td>현재재원환자</td><td style="text-align:right">${cur.census===""||cur.census==null?"":num(cur.census)+"명"}</td><td colspan="${span-2}"></td></tr>
+      <tr class="peach"><td>현재재원환자</td><td style="text-align:right">${cur.census===""||cur.census==null?"":num(cur.census)+"명"}</td><td colspan="${span-2}" style="text-align:left;padding-left:10px">* 월요일 07:30 기준</td></tr>
       <tr class="box1"><td colspan="${span}">입원예정환자</td></tr>
       <tr class="box2"><td colspan="${span}">(단위:명)</td></tr>
     </tbody>
@@ -304,21 +304,26 @@ document.getElementById("btnRoll").addEventListener("click",()=>{
   if(empty){ toast("이번 주 입력값이 비어 있습니다"); return; }
   if(state.history[0] && state.history[0].monday===cur.monday){ toast("이미 마감된 주입니다"); return; }
   if(!confirm(`${wi.label}(${rangeLabel(cur.monday)})를 마감하고 다음 주로 넘길까요?`)) return;
-  undoSnap=JSON.stringify(state);
-  state.history.unshift({monday:cur.monday, totals:cur.rows.map(r=>calc(r).tot)});
+  // 합계뿐 아니라 예정/데이/입원·재원환자·비고까지 같이 보관 → 언제 어디서 취소해도 그대로 복구
+  state.history.unshift({monday:cur.monday, totals:cur.rows.map(r=>calc(r).tot),
+    rows:JSON.parse(JSON.stringify(cur.rows)), census:cur.census, extraNote:cur.extraNote||"", extraNote2:cur.extraNote2||""});
   state.current={monday:addDays(cur.monday,7), census:cur.census, extraNote:"", extraNote2:"", rows:blankRows()};
   save(); renderInput(); renderReport(); toast(`${wi.label} 마감 완료 → ${weekInfo(state.current.monday).label} 시작`);
 });
 document.getElementById("btnUndo").addEventListener("click",()=>{
-  if(undoSnap){ state=JSON.parse(undoSnap); undoSnap=null; save(); renderInput(); renderReport(); toast("마감을 취소했습니다"); return; }
-  const last=state.history[0];
+  const last=state.history[0], cur=state.current;
   if(!last){ toast("취소할 마감이 없습니다"); return; }
-  const empty=state.current.rows.every(r=>r.every(x=>x===""||x==null));
-  if(!empty || addDays(last.monday,7)!==state.current.monday){ toast("이번 주에 이미 입력을 시작해서 취소할 수 없습니다"); return; }
-  if(!confirm(`${weekInfo(last.monday).label} 마감을 취소할까요? (예정/데이/입원 세부값은 복구되지 않고 합계만 돌아옵니다)`)) return;
+  if(addDays(last.monday,7)!==cur.monday){ toast("바로 직전 주만 마감 취소할 수 있습니다"); return; }
+  const started=cur.rows.some(r=>r.some(x=>x!==""&&x!=null)) || cur.extraNote || cur.extraNote2;
+  if(started){ toast(`${weekInfo(cur.monday).label}에 이미 입력한 값이 있어 취소할 수 없습니다. 이번 주 칸을 먼저 비워 주세요`); return; }
+  // 보관된 세부값이 있고 합계와 맞으면 그대로, 없으면(예전 데이터·과거 표에서 수정한 경우) 합계만 복구
+  const full = Array.isArray(last.rows) && last.rows.length===7 && last.rows.every((r,i)=>calc(r).tot===n(last.totals[i]));
+  if(!confirm(`${weekInfo(last.monday).label} 마감을 취소하고 그 주 입력 화면으로 돌아갈까요?`+(full?"":"\n(이 주는 세부값이 보관되어 있지 않아 합계만 복구됩니다)"))) return;
   state.history.shift();
-  state.current={monday:last.monday, census:state.current.census, extraNote:"", extraNote2:"", rows:last.totals.map(t=>[t,0,0])};
-  save(); renderInput(); renderReport(); toast("마감 취소 (합계만 복구)");
+  state.current={monday:last.monday, census:(last.census!==undefined?last.census:cur.census),
+    extraNote:last.extraNote||"", extraNote2:last.extraNote2||"",
+    rows: full ? JSON.parse(JSON.stringify(last.rows)) : last.totals.map(t=>[t,0,0])};
+  save(); renderInput(); renderReport(); toast(full ? "마감을 취소했습니다 (입력값 그대로 복구)" : "마감 취소 (합계만 복구)");
 });
 
 /* ===================== 백업 ===================== */
@@ -329,7 +334,7 @@ document.getElementById("fileIn").addEventListener("change",async e=>{
   const f=e.target.files[0]; if(!f) return;
   try{ const s=JSON.parse(await f.text()); if(!valid(s)) throw 0;
     if(!confirm(cloud() ? "백업 파일 내용으로 팀 구글시트 데이터를 바꿀까요?\n(바꾸기 전 내용은 구글시트 '_변경이력'에 남습니다)" : "백업 파일로 현재 데이터를 덮어쓸까요?")) return;
-    state=s; undoSnap=null; save(); renderInput(); renderReport(); toast("불러오기 완료");
+    state=s; save(); renderInput(); renderReport(); toast("불러오기 완료");
   }catch(_){ toast("올바른 백업 파일이 아닙니다"); }
   e.target.value="";
 });
