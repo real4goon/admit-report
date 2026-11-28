@@ -117,6 +117,11 @@ async function pull(silent){
   try{
     const r = await api("GET");
     if(r.ok){
+      // 불러오는 사이에 사용자가 이미 입력을 시작했으면 화면을 덮어쓰지 않음
+      if(sync.dirty || sync.inflight){
+        if(!sync.version && r.version === ls.get(LS.ver)) sync.version = r.version;   // 같은 데이터에서 시작한 입력이면 그대로 저장
+        return;
+      }
       if(silent && r.version === sync.version) return;   // 변경 없음
       applyServer(r);
       if(!r.state) toast("구글시트가 비어 있습니다. '백업 불러오기'로 초기 데이터 파일을 올려 주세요");
@@ -350,7 +355,10 @@ let tt; function toast(m){ const t=document.getElementById("toast"); t.textConte
     sync.version = ls.get(LS.ver) || null; sync.dirty = true;
     toast("저장이 덜 된 내용을 구글시트에 이어서 저장합니다");
     push();
-  }else pull();
+  }else{
+    sync.version = ls.get(LS.ver) || null;   // 불러오는 동안 입력해도 충돌 없이 저장되도록
+    pull();
+  }
 })();
 
 /* ===================== 저장 버튼 ===================== */
